@@ -1,0 +1,8 @@
+[submodule "references/tinyasr-server"]
+	path = references/tinyasr-server
+	url = https://github.com/Rebel028/tinyasr-server
+	shallow = true
+[submodule "references/tinyasr"]
+	path = references/tinyasr
+	url = https://github.com/dkaraush/tinyasr
+	shallow = true

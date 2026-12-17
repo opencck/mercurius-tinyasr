@@ -142,8 +142,9 @@ impl<D: Dictation, F: Fn(&[String]) -> D> Companion<D, F> {
                 if bytes.len() > MAX_PIECE_BYTES {
                     return vec![error("a message holds more than two seconds")];
                 }
+                // sound with no dictation (never started, or past its limit) waits for the next start
                 if self.dictation.is_none() {
-                    self.dictation = Some(((self.open)(&[]), Text::default(), 0, String::new()));
+                    return vec![error("no dictation: start first")];
                 }
                 let Some((d, text, heard, last)) = self.dictation.as_mut() else {
                     return Vec::new();
@@ -274,6 +275,8 @@ mod tests {
         assert_eq!(out[0]["message"], "a message holds more than two seconds");
         let piece = base64::engine::general_purpose::STANDARD.encode(vec![0u8; MAX_PIECE_BYTES]);
         let line = format!(r#"{{"type":"audio","pcm":"{piece}"}}"#);
+        assert_eq!(c.line(&line)[0]["message"], "no dictation: start first");
+        c.line(r#"{"type":"start"}"#);
         let mut last = Vec::new();
         for _ in 0..151 {
             last = c.line(&line);
@@ -282,6 +285,8 @@ mod tests {
             last[0]["message"],
             "the dictation is longer than five minutes"
         );
+        // past the limit the sound does not open a new dictation by itself
+        assert_eq!(c.line(&line)[0]["message"], "no dictation: start first");
         assert!(c.line(r#"{"type":"cancel"}"#).is_empty());
     }
 }

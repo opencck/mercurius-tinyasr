@@ -52,8 +52,18 @@ fn main() {
             Err(_) => break,
         }
         if !line.ends_with('\n') && line.len() > MAX_LINE {
-            let mut rest = Vec::new();
-            let _ = reader.read_until(b'\n', &mut rest);
+            // the rest of the line is skipped piece by piece, never gathered
+            while let Ok(buf) = reader.fill_buf() {
+                if buf.is_empty() {
+                    break;
+                }
+                if let Some(at) = buf.iter().position(|&b| b == b'\n') {
+                    reader.consume(at + 1);
+                    break;
+                }
+                let n = buf.len();
+                reader.consume(n);
+            }
             say(json!({"type": "error", "message": "a line is too long"}));
             continue;
         }

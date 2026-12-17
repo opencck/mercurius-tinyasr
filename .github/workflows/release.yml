@@ -1,0 +1,66 @@
+name: Release
+
+# A tag v* builds the companion for the six targets of the desktop client on their own systems, writes SHA256SUMS,
+# attests the provenance and publishes a release. The tag is set by the owner: publishing is not part of a push.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { runner: ubuntu-latest, target: x86_64-unknown-linux-gnu, name: linux-amd64 }
+          - { runner: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu, name: linux-arm64 }
+          - { runner: windows-latest, target: x86_64-pc-windows-msvc, name: windows-amd64, ext: .exe }
+          - { runner: windows-latest, target: aarch64-pc-windows-msvc, name: windows-arm64, ext: .exe }
+          - { runner: macos-latest, target: x86_64-apple-darwin, name: darwin-amd64 }
+          - { runner: macos-latest, target: aarch64-apple-darwin, name: darwin-arm64 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.100 --profile minimal --target ${{ matrix.target }} && rustup default 1.100
+      - run: cargo build --release --locked --target ${{ matrix.target }}
+      - shell: bash
+        run: |
+          mkdir dist
+          cp "target/${{ matrix.target }}/release/mercurius-tinyasr${{ matrix.ext }}" "dist/mercurius-tinyasr-${{ matrix.name }}${{ matrix.ext }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: dist/*
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - run: cd dist && sha256sum mercurius-tinyasr-* > SHA256SUMS
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/mercurius-tinyasr-*
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes="Binaries, SHA256SUMS and build provenance (gh attestation verify --repo $GITHUB_REPOSITORY). The source: this tag; licence GPL-3.0-or-later."
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --notes "$notes"
+          fi

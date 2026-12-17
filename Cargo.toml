@@ -1,0 +1,24 @@
+[package]
+name = "mercurius-tinyasr"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+license = "GPL-3.0-or-later"
+description = "The companion of dictation of the Mercurius desktop client: speech to text on the computer itself with tinyasr, lines of JSON over stdin and stdout"
+repository = "https://github.com/opencck/mercurius-tinyasr"
+publish = false
+
+[dependencies]
+tinyasr = "=0.1.0"
+flate2 = "1"
+sha2 = "0.10"
+base64 = "0.22"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+# a panic of one dictation ends the process; the client starts it again
+panic = "abort"
